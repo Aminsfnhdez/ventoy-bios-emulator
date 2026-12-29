@@ -101,5 +101,5 @@ El acceso a discos físicos conlleva riesgo de pérdida de datos si se maneja ma
 
 1. **Verificar antes de asumir:** Inspeccionar los archivos existentes y versiones de herramientas (`rustc`, `cargo`, `node`, `qemu-system-x86_64`) antes de implementar.
 2. **Cambios incrementales y verificables:** Implementar por fases claras (ej. 1. Scaffolding Tauri, 2. Detección USB segura, 3. Constructor y runner QEMU, 4. UI, 5. Empaquetado/OVMF).
-3. **Validar tras cada cambio:** Ejecutar `cargo test`, `cargo clippy`, y `npm run build` / `tsc --noEmit` según corresponda antes de dar una tarea por terminada.
+3. **Validar tras cada cambio:** Ejecutar `cargo test`, `cargo clippy`, y `pnpm build` / `tsc --noEmit` según corresponda antes de dar una tarea por terminada.
 4. **Actualizar `AGENTS.md`:** Si se modifica la estructura principal, dependencias clave o reglas de seguridad, actualizar este documento en el mismo cambio.
