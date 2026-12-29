@@ -14,6 +14,10 @@ export async function listUsbDrives(): Promise<UsbDrive[]> {
   return invoke<UsbDrive[]>("list_usb_drives");
 }
 
+export async function previewQemuCommand(config: BootConfig): Promise<string> {
+  return invoke<string>("preview_qemu_command", { config });
+}
+
 export async function startEmulation(config: BootConfig): Promise<EmulatorStatus> {
   return invoke<EmulatorStatus>("start_emulation", { config });
 }

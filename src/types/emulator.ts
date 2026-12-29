@@ -26,10 +26,20 @@ export interface EnvironmentInfo {
   qemuVersion: string | null;
   ovmfAvailable: boolean;
   isElevated: boolean;
+  supportedAccels: string[];
 }
 
 export interface EmulatorStatus {
   running: boolean;
   pid: number | null;
   commandPreview: string | null;
+}
+
+export interface QemuLogEvent {
+  stream: string;
+  line: string;
+}
+
+export interface QemuExitEvent {
+  code: number | null;
 }
