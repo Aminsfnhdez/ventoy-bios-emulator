@@ -1,3 +1,7 @@
+pub mod linux;
+pub mod macos;
+pub mod windows;
+
 use crate::error::EmulatorError;
 use crate::models::UsbDrive;
 
@@ -38,9 +42,24 @@ pub fn validate_device_path_format(os: &str, device_path: &str) -> Result<(), Em
     Ok(())
 }
 
-/// Lists safe removable USB drives. Platform backends will be wired in phase 2.
+/// Lists safe removable USB drives for the current operating system.
 pub fn list_safe_usb_drives() -> Result<Vec<UsbDrive>, EmulatorError> {
-    Ok(Vec::new())
+    #[cfg(target_os = "windows")]
+    {
+        windows::detect_usb_drives()
+    }
+    #[cfg(target_os = "linux")]
+    {
+        linux::detect_usb_drives()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        macos::detect_usb_drives()
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    {
+        Ok(Vec::new())
+    }
 }
 
 /// Re-verifies a USB device immediately before launching QEMU.
@@ -57,7 +76,22 @@ pub fn verify_usb_device_before_boot(device_path: &str) -> Result<(), EmulatorEr
 
 /// Checks whether the current process has elevated privileges.
 pub fn is_process_elevated() -> bool {
-    false
+    #[cfg(target_os = "windows")]
+    {
+        windows::is_elevated()
+    }
+    #[cfg(target_os = "linux")]
+    {
+        linux::is_elevated()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        macos::is_elevated()
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    {
+        false
+    }
 }
 
 #[cfg(test)]
