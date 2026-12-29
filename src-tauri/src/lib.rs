@@ -15,6 +15,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::check_environment,
             commands::list_usb_drives,
+            commands::preview_qemu_command,
             commands::start_emulation,
             commands::stop_emulation,
         ])

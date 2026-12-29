@@ -1,17 +1,24 @@
+use std::io::{BufRead, BufReader};
+use std::path::PathBuf;
 use std::process::Child;
 use std::sync::Mutex;
+use std::thread;
 
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 
 use crate::error::EmulatorError;
 use crate::firmware;
-use crate::models::{BootConfig, EmulatorStatus, EnvironmentInfo, UsbDrive};
+use crate::models::{
+    BootConfig, EmulatorStatus, EnvironmentInfo, FirmwareMode, QemuExitEvent, QemuLogEvent,
+    UsbDrive,
+};
 use crate::qemu;
 use crate::usb;
 
 #[derive(Default)]
 pub struct EmulatorState {
     pub child: Mutex<Option<Child>>,
+    pub temp_vars_path: Mutex<Option<PathBuf>>,
 }
 
 #[tauri::command]
@@ -23,6 +30,7 @@ pub fn check_environment() -> EnvironmentInfo {
         qemu_version,
         ovmf_available: firmware::is_ovmf_available(),
         is_elevated: usb::is_process_elevated(),
+        supported_accels: qemu::detect_supported_accels(),
     }
 }
 
@@ -32,7 +40,58 @@ pub fn list_usb_drives() -> Result<Vec<UsbDrive>, EmulatorError> {
 }
 
 #[tauri::command]
+pub fn preview_qemu_command(config: BootConfig) -> Result<String, EmulatorError> {
+    let placeholder_fw = match config.firmware {
+        FirmwareMode::Bios => None,
+        FirmwareMode::Uefi | FirmwareMode::UefiSecureBoot => {
+            let secure = matches!(config.firmware, FirmwareMode::UefiSecureBoot);
+            let pair = firmware::default_ovmf_pairs(std::env::consts::OS, secure)
+                .into_iter()
+                .find(|p| p.code.exists())
+                .or_else(|| {
+                    firmware::default_ovmf_pairs(std::env::consts::OS, secure)
+                        .into_iter()
+                        .next()
+                });
+            pair.map(|p| firmware::FirmwareFiles {
+                code_path: p.code,
+                vars_path: p.vars,
+            })
+        }
+    };
+
+    let supported = qemu::detect_supported_accels();
+    let args = qemu::build_qemu_args(
+        &config,
+        placeholder_fw.as_ref(),
+        std::env::consts::OS,
+        &supported,
+    )?;
+    Ok(format!("qemu-system-x86_64 {}", args.join(" ")))
+}
+
+fn spawn_log_reader<R: std::io::Read + Send + 'static>(
+    app: AppHandle,
+    stream_name: &'static str,
+    reader: R,
+) {
+    thread::spawn(move || {
+        let buf = BufReader::new(reader);
+        for line in buf.lines().map_while(Result::ok) {
+            let _ = app.emit(
+                "qemu-log",
+                QemuLogEvent {
+                    stream: stream_name.to_string(),
+                    line,
+                },
+            );
+        }
+    });
+}
+
+#[tauri::command]
 pub fn start_emulation(
+    app: AppHandle,
     state: State<'_, EmulatorState>,
     config: BootConfig,
 ) -> Result<EmulatorStatus, EmulatorError> {
@@ -52,14 +111,49 @@ pub fn start_emulation(
         *guard = None;
     }
 
+    if let Ok(mut vars_guard) = state.temp_vars_path.lock() {
+        firmware::cleanup_temp_vars(vars_guard.take().as_deref());
+    }
+
     usb::verify_usb_device_before_boot(&config.device_path)?;
     let fw_paths = firmware::resolve_firmware(config.firmware)?;
-    let args = qemu::build_qemu_args(&config, fw_paths.as_ref(), std::env::consts::OS)?;
+    let supported = qemu::detect_supported_accels();
+    let args = qemu::build_qemu_args(&config, fw_paths.as_ref(), std::env::consts::OS, &supported)?;
     let preview = format!("qemu-system-x86_64 {}", args.join(" "));
 
-    let child = qemu::spawn_qemu(&args)?;
+    let mut child = match qemu::spawn_qemu(&args) {
+        Ok(child) => child,
+        Err(err) => {
+            if let Some(fw) = fw_paths.as_ref() {
+                firmware::cleanup_temp_vars(fw.vars_path.as_deref());
+            }
+            return Err(err);
+        }
+    };
+
+    if let Some(fw) = fw_paths {
+        if let Ok(mut vars_guard) = state.temp_vars_path.lock() {
+            *vars_guard = fw.vars_path;
+        }
+    }
+
+    if let Some(stdout) = child.stdout.take() {
+        spawn_log_reader(app.clone(), "stdout", stdout);
+    }
+    if let Some(stderr) = child.stderr.take() {
+        spawn_log_reader(app.clone(), "stderr", stderr);
+    }
+
     let pid = child.id();
     *guard = Some(child);
+
+    let _ = app.emit(
+        "qemu-log",
+        QemuLogEvent {
+            stream: "system".to_string(),
+            line: format!("Iniciado PID {pid}: {preview}"),
+        },
+    );
 
     Ok(EmulatorStatus {
         running: true,
@@ -69,7 +163,11 @@ pub fn start_emulation(
 }
 
 #[tauri::command]
-pub fn stop_emulation(state: State<'_, EmulatorState>) -> Result<EmulatorStatus, EmulatorError> {
+pub fn stop_emulation(
+    app: AppHandle,
+    state: State<'_, EmulatorState>,
+) -> Result<EmulatorStatus, EmulatorError> {
+    let mut exit_code = None;
     let mut guard = state
         .child
         .lock()
@@ -77,8 +175,16 @@ pub fn stop_emulation(state: State<'_, EmulatorState>) -> Result<EmulatorStatus,
 
     if let Some(mut child) = guard.take() {
         let _ = child.kill();
-        let _ = child.wait();
+        if let Ok(status) = child.wait() {
+            exit_code = status.code();
+        }
     }
+
+    if let Ok(mut vars_guard) = state.temp_vars_path.lock() {
+        firmware::cleanup_temp_vars(vars_guard.take().as_deref());
+    }
+
+    let _ = app.emit("qemu-exit", QemuExitEvent { code: exit_code });
 
     Ok(EmulatorStatus {
         running: false,

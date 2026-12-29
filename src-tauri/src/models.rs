@@ -48,6 +48,7 @@ pub struct EnvironmentInfo {
     pub qemu_version: Option<String>,
     pub ovmf_available: bool,
     pub is_elevated: bool,
+    pub supported_accels: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,4 +57,17 @@ pub struct EmulatorStatus {
     pub running: bool,
     pub pid: Option<u32>,
     pub command_preview: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QemuLogEvent {
+    pub stream: String,
+    pub line: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QemuExitEvent {
+    pub code: Option<i32>,
 }
