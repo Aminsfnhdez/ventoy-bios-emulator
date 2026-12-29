@@ -11,6 +11,7 @@ dist-ssr/
 # Rust / Tauri
 src-tauri/target/
 src-tauri/WixTools/
+src-tauri/gen/
 
 # Emulation / Disk images / Binaries (never commit)
 *.iso
