@@ -74,6 +74,7 @@ fn spawn_log_reader<R: std::io::Read + Send + 'static>(
     app: AppHandle,
     stream_name: &'static str,
     reader: R,
+    emit_exit_on_eof: bool,
 ) {
     thread::spawn(move || {
         let buf = BufReader::new(reader);
@@ -85,6 +86,9 @@ fn spawn_log_reader<R: std::io::Read + Send + 'static>(
                     line,
                 },
             );
+        }
+        if emit_exit_on_eof {
+            let _ = app.emit("qemu-exit", QemuExitEvent { code: None });
         }
     });
 }
@@ -138,10 +142,10 @@ pub fn start_emulation(
     }
 
     if let Some(stdout) = child.stdout.take() {
-        spawn_log_reader(app.clone(), "stdout", stdout);
+        spawn_log_reader(app.clone(), "stdout", stdout, false);
     }
     if let Some(stderr) = child.stderr.take() {
-        spawn_log_reader(app.clone(), "stderr", stderr);
+        spawn_log_reader(app.clone(), "stderr", stderr, true);
     }
 
     let pid = child.id();

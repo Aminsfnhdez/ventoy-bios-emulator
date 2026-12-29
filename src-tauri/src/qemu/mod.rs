@@ -131,7 +131,7 @@ pub fn build_qemu_args(
     let accel_arg = if accel == "tcg" {
         "tcg,thread=multi".to_string()
     } else {
-        format!("{accel},thread=multi")
+        accel.to_string()
     };
 
     let mut args = vec![
@@ -207,7 +207,7 @@ mod tests {
         let args = build_qemu_args(&cfg, None, "windows", &supported)
             .expect("valid config should succeed");
         assert!(args.contains(&"-snapshot".to_string()));
-        assert!(args.iter().any(|a| a == "whpx,thread=multi"));
+        assert!(args.iter().any(|a| a == "whpx"));
         assert!(args
             .iter()
             .any(|a| a == r"file=\\.\PhysicalDrive2,format=raw,if=virtio"));
@@ -232,7 +232,7 @@ mod tests {
         let supported = vec!["kvm".to_string(), "tcg".to_string()];
         let args =
             build_qemu_args(&cfg, Some(&fw), "linux", &supported).expect("valid uefi config");
-        assert!(args.iter().any(|a| a == "kvm,thread=multi"));
+        assert!(args.iter().any(|a| a == "kvm"));
         assert!(args
             .iter()
             .any(|a| a == "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE.fd"));
