@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Frontend build
+dist/
+dist-ssr/
+*.local
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/WixTools/
+
+# Emulation / Disk images / Binaries (never commit)
+*.iso
+*.img
+*.qcow2
+*.vmdk
+*.vhd
+*.vhdx
+*.bin
+*.fd
+!src-tauri/icons/*.png
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
